@@ -1,10 +1,26 @@
 {
   "name": "undersilicon-game-dev-skill",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "UnderSilicon game development skill with scaffolds, PC folder preview, Android pairing, virtual-device scenarios and ZIP packaging.",
   "private": false,
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jiandanzhineng/undersilicon-game-dev-skill.git"
+  },
+  "homepage": "https://docs.undersilicon.cn/docs/developer/local-game-lab/",
+  "bin": {
+    "undersilicon-game-dev-skill": "bin/install.mjs"
+  },
+  "files": [
+    "bin/install.mjs",
+    "skills/undersilicon-game-dev/"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },

@@ -6,6 +6,27 @@
 
 ## 安装
 
+推荐用 Node.js 18+ 自带的 `npx`，按提示选择 Codex 或 Claude Code。包内已包含模板、脚本和调试场景，无需 Git，也不会再访问 GitHub 下载文件。
+
+```sh
+npx undersilicon-game-dev-skill@latest
+```
+
+国内可单次指定镜像，无需修改全局配置。新版本在镜像同步前可能暂时不可用。
+
+```sh
+npx --registry=https://registry.npmmirror.com undersilicon-game-dev-skill@latest
+```
+
+默认安装到当前用户；支持 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`。加 `--project` 则只安装到当前目录，请先进入自己的项目。非交互安装指定 `--codex` 或 `--claude`。已有版本不会自动覆盖，显式加 `--update` 才会先备份再替换，备份位置见终端。更新后如有自定义改动，请手动合并。
+
+```sh
+npx undersilicon-game-dev-skill@latest --codex --project
+npx undersilicon-game-dev-skill@latest --claude --update
+```
+
+### 手动安装
+
 下载 [Release 中的 Skill ZIP](https://github.com/jiandanzhineng/undersilicon-game-dev-skill/releases/latest/download/undersilicon-game-dev.zip)，将其中的 `undersilicon-game-dev` 文件夹放入对应目录。如果已安装旧版，先对比本地改动，不要套两层同名目录。
 
 | 工具 | 安装位置 |
