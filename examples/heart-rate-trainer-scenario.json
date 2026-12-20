@@ -1,0 +1,600 @@
+{
+  "gameId": "heart-rate-trainer",
+  "mode": "host",
+  "gamePath": "/games/heart-rate-trainer/index.html",
+  "devices": [
+    {
+      "role": "hrm",
+      "id": "vdev_hrt_hrm",
+      "type": "HRM",
+      "properties": {
+        "heart_rate": 95,
+        "hr_status": "ok",
+        "hr_contact": 1,
+        "battery": 92
+      }
+    },
+    {
+      "role": "shock",
+      "id": "vdev_hrt_shock",
+      "type": "DIANJI",
+      "properties": {
+        "shock": 0,
+        "voltage": 0
+      }
+    },
+    {
+      "role": "motor",
+      "id": "vdev_hrt_motor",
+      "type": "TD01",
+      "properties": {
+        "power": 0
+      }
+    },
+    {
+      "role": "lock",
+      "id": "vdev_hrt_lock",
+      "type": "ZIDONGSUO",
+      "properties": {
+        "open": 1
+      }
+    }
+  ],
+  "params": {
+    "duration": 5,
+    "minHeartRate": 120,
+    "warmupSeconds": 20,
+    "shockVoltage": 18,
+    "shockDurationSeconds": 1,
+    "cooldownSeconds": 3,
+    "belowThresholdGraceSeconds": 2,
+    "progressiveShock": false,
+    "allowUnsafeVoltage": false,
+    "sensorLossPolicy": "wait",
+    "sensorLossGraceSeconds": 8,
+    "warningMotorIntensity": 80,
+    "backgroundKeepAlive": false
+  },
+  "scenarios": [
+    {
+      "id": "T01",
+      "name": "热身阶段（低心率不电击）",
+      "principles": ["P1"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 92, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARMUP",
+          "timeoutMs": 3000,
+          "expect": "开局应进入 WARMUP 热身阶段"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.heartRate",
+          "equals": 92,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "热身阶段",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "01-warmup.png",
+          "caption": "T01 热身阶段（低心率 92bpm 不电击）"
+        },
+        {
+          "op": "wait",
+          "ms": 800
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.shockCount",
+          "equals": 0,
+          "timeoutMs": 1000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_shock",
+          "match": { "action": "invoke", "capability": "shock", "actionName": "start" },
+          "minCount": 0,
+          "maxCount": 0,
+          "timeoutMs": 400,
+          "expect": "热身期内严禁下发电击命令"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "name": "跳过热身进入低心率预警（辅助震动提醒）",
+      "principles": ["P2"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 96, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARMUP",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "vdev_hrt_motor"
+        },
+        {
+          "op": "action",
+          "action": "skipWarmup"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARNING",
+          "timeoutMs": 2000,
+          "expect": "跳过热身后低心率应进入 WARNING 预警阶段"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.motorActive",
+          "equals": true,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_motor",
+          "match": {
+            "action": "invoke",
+            "capability": "strength",
+            "actionName": "set",
+            "params": { "value": 80 }
+          },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "预警期应以 80 强度驱动辅助震动设备"
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "低心率预警",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "02-warning.png",
+          "caption": "T02 跳过热身进入低心率预警（震动提醒 80）",
+          "delayMs": 100
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "name": "容忍期满触发电击与自动冷却",
+      "principles": ["P3", "P4"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 90, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "vdev_hrt_shock"
+        },
+        {
+          "op": "action",
+          "action": "skipWarmup"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARNING",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "SHOCKING",
+          "timeoutMs": 4000,
+          "pollMs": 50,
+          "expect": "低心率持续超过 2s 容忍期后应进入 SHOCKING"
+        },
+        {
+          "op": "assertDom",
+          "selector": "#appRoot",
+          "attr": "data-phase",
+          "attrEquals": "SHOCKING",
+          "timeoutMs": 900,
+          "pollMs": 40
+        },
+        {
+          "op": "screenshot",
+          "name": "03-shocking.png",
+          "caption": "T03 容忍期满触发电击（18V 电击提醒中）",
+          "delayMs": 60
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "COOLDOWN",
+          "timeoutMs": 3000,
+          "pollMs": 80,
+          "expect": "电击满 1s 后应自动停止电击并进入 COOLDOWN 冷却期"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.shockCount",
+          "equals": 1,
+          "timeoutMs": 1000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_shock",
+          "match": {
+            "action": "invoke",
+            "capability": "shock",
+            "actionName": "start",
+            "params": { "voltage": 18 }
+          },
+          "minCount": 1,
+          "maxCount": 1,
+          "settleMs": 400,
+          "timeoutMs": 2000,
+          "expect": "DIANJI 应恰好收到一次 18V shock.start（不重复电击）"
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_shock",
+          "match": {
+            "action": "invoke",
+            "capability": "shock",
+            "actionName": "stop"
+          },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "DIANJI 电击结束后必须收到 shock.stop 停电指令"
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "冷却恢复期",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "04-cooldown.png",
+          "caption": "T03 电击结束自动进入冷却恢复期",
+          "delayMs": 120
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "name": "心率回升达标巡航",
+      "principles": ["P5"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 95, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "action",
+          "action": "skipWarmup"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARNING",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 136 }
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "ACTIVE_OK",
+          "timeoutMs": 2000,
+          "expect": "心率回升至 136bpm (>=120) 后应进入 ACTIVE_OK 达标巡航"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.motorActive",
+          "equals": false,
+          "timeoutMs": 1500
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "达标巡航",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "assertDom",
+          "selector": "#hrValue",
+          "equals": "136",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "05-in-zone.png",
+          "caption": "T04 心率回升 136bpm 进入达标巡航（ACTIVE_OK）"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "name": "暂停/恢复与手动开锁按钮动作",
+      "principles": ["P6"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 132, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "action",
+          "action": "skipWarmup"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "ACTIVE_OK",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isLocked",
+          "equals": true,
+          "timeoutMs": 1500
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "vdev_hrt_lock"
+        },
+        {
+          "op": "action",
+          "action": "unlock"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isLocked",
+          "equals": false,
+          "timeoutMs": 2000,
+          "expect": "手动开锁动作后 isLocked 应为 false"
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_lock",
+          "match": {
+            "action": "invoke",
+            "capability": "lock",
+            "actionName": "setOpen",
+            "params": { "open": true }
+          },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "手动开锁后自动锁应收到 setOpen(open=true)"
+        },
+        {
+          "op": "action",
+          "action": "pause"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "PAUSED",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "vdev_hrt_lock"
+        },
+        {
+          "op": "action",
+          "action": "resume"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.paused",
+          "equals": false,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isLocked",
+          "equals": true,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_lock",
+          "match": {
+            "action": "invoke",
+            "capability": "lock",
+            "actionName": "setOpen",
+            "params": { "open": false }
+          },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "恢复训练后自动锁应重新加锁 setOpen(open=false)"
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "vdev_hrt_lock"
+        },
+        {
+          "op": "action",
+          "action": "pause"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "PAUSED",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isLocked",
+          "equals": false,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_lock",
+          "match": {
+            "action": "invoke",
+            "capability": "lock",
+            "actionName": "setOpen",
+            "params": { "open": true }
+          },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "暂停训练时自动锁应解锁 setOpen(open=true)"
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "暂停休息",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "assertDom",
+          "selector": "#lockBadge",
+          "contains": "已解锁",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "06-paused-unlocked.png",
+          "caption": "T05 暂停与自动锁已解锁状态"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "name": "结束安全复位（全输出归零与开锁）",
+      "principles": ["P7"],
+      "resetBetween": true,
+      "steps": [
+        {
+          "op": "setProps",
+          "deviceId": "vdev_hrt_hrm",
+          "props": { "heart_rate": 94, "hr_status": "ok", "hr_contact": 1 }
+        },
+        {
+          "op": "action",
+          "action": "skipWarmup"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "WARNING",
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.motorActive",
+          "equals": true,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "clearCommands",
+          "deviceId": "*"
+        },
+        {
+          "op": "stop",
+          "reason": "scenario-stop"
+        },
+        {
+          "op": "assertState",
+          "path": "running",
+          "equals": false,
+          "timeoutMs": 2000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.phase",
+          "equals": "ENDED",
+          "timeoutMs": 2000,
+          "expect": "停止后应进入 ENDED 结束态"
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isShocking",
+          "equals": false,
+          "timeoutMs": 1000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.motorActive",
+          "equals": false,
+          "timeoutMs": 1000
+        },
+        {
+          "op": "assertState",
+          "path": "snapshot.isLocked",
+          "equals": false,
+          "timeoutMs": 1000
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_shock",
+          "match": { "action": "invoke", "capability": "shock", "actionName": "stop" },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "停止后电击设备必须收到 shock.stop 安全复位"
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_motor",
+          "match": { "action": "invoke", "capability": "strength", "actionName": "stop" },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "停止后震动设备必须收到 strength.stop 归零"
+        },
+        {
+          "op": "assertCommands",
+          "deviceId": "vdev_hrt_lock",
+          "match": { "action": "invoke", "capability": "lock", "actionName": "setOpen", "params": { "open": true } },
+          "minCount": 1,
+          "timeoutMs": 2000,
+          "expect": "停止后自动锁必须收到 setOpen(open=true) 开锁"
+        },
+        {
+          "op": "assertDom",
+          "selector": "#phaseBadge",
+          "contains": "训练结束",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "assertDom",
+          "selector": "#lockBadge",
+          "contains": "已解锁",
+          "timeoutMs": 3000
+        },
+        {
+          "op": "screenshot",
+          "name": "07-ended.png",
+          "caption": "T06 训练结束安全复位与自动解锁"
+        }
+      ]
+    }
+  ]
+}

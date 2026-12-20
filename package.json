@@ -1,0 +1,22 @@
+{
+  "name": "undersilicon-game-dev-skill",
+  "version": "1.1.0",
+  "description": "UnderSilicon game development skill with scaffolds, PC folder preview, Android pairing, virtual-device scenarios and ZIP packaging.",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "undersilicon",
+    "agent-skill",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "game-dev"
+  ]
+}

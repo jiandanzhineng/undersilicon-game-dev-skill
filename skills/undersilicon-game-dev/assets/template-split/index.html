@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title data-en="{{GAME_TITLE_EN}}">{{GAME_TITLE}}</title>
+<script type="application/json" id="game-manifest">
+{
+  "id": "{{GAME_ID}}",
+  "title": "{{GAME_TITLE}}",
+  "description": "基于分离式 HostRuntime 架构的互动硬件玩法模板，支持实时传感监控、阈值预警、可选惩罚与结束安全复位。",
+  "howTo": "1. 连接并映射必需的传感器与输出设备，按需配置可选电击与自动锁。\n2. 启动后将读数维持在目标阈值范围内；核心逻辑在宿主后台托管运行。\n3. 读数超限时先预警再触发惩罚，倒计时归零或手动停止时所有设备自动安全复位。",
+  "version": "{{VERSION}}",
+  "runtime": "host",
+  "core": "game-core.js",
+  "events": "v2",
+  "devices": [
+    {
+      "id": "sensor",
+      "label": "主传感器",
+      "capabilities": ["sphincterPressure"],
+      "required": true,
+      "maxDevices": 1
+    },
+    {
+      "id": "motor",
+      "label": "反馈强度设备",
+      "capabilities": ["strength"],
+      "required": true
+    },
+    {
+      "id": "punish",
+      "label": "惩罚电击设备",
+      "capabilities": ["shock"],
+      "required": false
+    },
+    {
+      "id": "lock",
+      "label": "自动锁",
+      "capabilities": ["lock"],
+      "required": false
+    }
+  ],
+  "params": [
+    {
+      "key": "durationSec",
+      "type": "number",
+      "default": 300,
+      "label": "训练时长",
+      "unit": "秒",
+      "description": "单局总时长，归零后自动结束并复位设备",
+      "group": "core",
+      "min": 30,
+      "max": 3600,
+      "step": 10
+    },
+    {
+      "key": "targetThreshold",
+      "type": "number",
+      "default": 60,
+      "label": "触发阈值",
+      "description": "传感器读数达到或超过此值时进入预警与惩罚判定",
+      "group": "core",
+      "min": 10,
+      "max": 200,
+      "step": 5
+    },
+    {
+      "key": "graceSec",
+      "type": "number",
+      "default": 3,
+      "label": "超限容忍期",
+      "unit": "秒",
+      "description": "连续超限满该秒数才触发惩罚，防止瞬时抖动误判",
+      "group": "difficulty",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "required": false
+    },
+    {
+      "key": "baseStrength",
+      "type": "number",
+      "default": 80,
+      "label": "基础反馈强度",
+      "description": "正常运行时强度设备的默认输出（0-255）",
+      "group": "reward",
+      "min": 0,
+      "max": 255,
+      "step": 5,
+      "device": "motor"
+    },
+    {
+      "key": "shockVoltage",
+      "type": "number",
+      "default": 18,
+      "label": "惩罚电压",
+      "unit": "V",
+      "description": "仅供虚拟设备模拟，示例参数不代表真实硬件的安全限值",
+      "group": "punish",
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "device": "punish",
+      "required": false
+    },
+    {
+      "key": "shockDurationSec",
+      "type": "number",
+      "default": 1.5,
+      "label": "惩罚时长",
+      "unit": "秒",
+      "description": "单次惩罚输出持续时间",
+      "group": "punish",
+      "min": 0.5,
+      "max": 5,
+      "step": 0.5,
+      "device": "punish",
+      "required": false
+    },
+    {
+      "key": "cooldownSec",
+      "type": "number",
+      "default": 8,
+      "label": "冷却恢复期",
+      "unit": "秒",
+      "description": "每次惩罚结束后暂停再次惩罚的恢复时间",
+      "group": "punish",
+      "min": 1,
+      "max": 120,
+      "step": 1,
+      "required": false
+    }
+  ],
+  "permissions": [],
+  "i18n": {
+    "en": {
+      "title": "{{GAME_TITLE_EN}}",
+      "description": "Deterministic split HostRuntime game template with sensor monitoring, grace window warning, optional shock punishment, and fail-safe stop-all reset.",
+      "devices": {
+        "sensor": "Primary sensor",
+        "motor": "Feedback strength device",
+        "punish": "Punishment shock device",
+        "lock": "Auto lock"
+      },
+      "params": {
+        "durationSec": "Session duration",
+        "targetThreshold": "Trigger threshold",
+        "graceSec": "Grace window",
+        "baseStrength": "Base feedback strength",
+        "shockVoltage": "Punishment voltage",
+        "shockDurationSec": "Punishment duration",
+        "cooldownSec": "Cooldown window"
+      }
+    }
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #131c31;
+    --border: rgba(148, 163, 184, 0.18);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(circle at top, #172554 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .shell {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .topbar h1 { margin: 0; font-size: 18px; }
+  .pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+  }
+  [data-phase="ACTIVE"] .pill { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+  [data-phase="WARNING"] .pill { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+  [data-phase="PUNISHING"] .pill { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 580px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric-label { font-size: 12px; color: var(--muted); }
+  .metric-value { margin-top: 4px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .status-line { margin-top: 10px; font-size: 14px; color: #e2e8f0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.btn {
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: #1e293b;
+    color: #f8fafc;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.btn.primary { background: #0284c7; border-color: #38bdf8; }
+  button.btn.danger { background: rgba(185, 28, 28, 0.3); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  ul#logs {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: 150px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .log-item { padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); color: #cbd5e1; }
+  .log-item.log-warn { color: #fca5a5; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="shell" id="appRoot" data-phase="IDLE">
+  <div class="card">
+    <div class="topbar">
+      <h1 data-en="{{GAME_TITLE_EN}}">{{GAME_TITLE}}</h1>
+      <span class="pill" id="phaseBadge">准备就绪</span>
+    </div>
+    <div class="status-line" id="statusText">准备就绪</div>
+  </div>
+
+  <div class="metrics">
+    <div class="card">
+      <div class="metric-label" data-en="Sensor Value">当前读数</div>
+      <div class="metric-value" id="sensorValue">--</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Threshold">触发阈值</div>
+      <div class="metric-value" id="thresholdValue">60</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Remaining">剩余时间</div>
+      <div class="metric-value" id="remainingClock">05:00</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Punishments">累计惩罚</div>
+      <div class="metric-value" id="punishCount">0</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="actions">
+      <button class="btn primary" type="button" data-action="togglePause"><span id="pauseBtnLabel">暂停</span></button>
+      <button class="btn" type="button" data-action="adjustThreshold" data-delta="-5" data-en="Threshold -5">阈值 -5</button>
+      <button class="btn" type="button" data-action="adjustThreshold" data-delta="5" data-en="Threshold +5">阈值 +5</button>
+      <button class="btn" type="button" id="unlockBtn" data-action="unlock" data-en="Unlock">手动开锁</button>
+      <button class="btn danger" type="button" data-action="stop" data-en="Stop">停止复位</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="metric-label" data-en="Event Log">事件日志</div>
+    <ul id="logs"></ul>
+  </div>
+</div>
+
+<script src="/bridge-api/device-api-bridge.js"></script>
+<script src="/bridge-api/game-runtime-bridge.js"></script>
+<script src="/bridge-api/game-i18n.js"></script>
+<script src="i18n.js"></script>
+<script src="game-core.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

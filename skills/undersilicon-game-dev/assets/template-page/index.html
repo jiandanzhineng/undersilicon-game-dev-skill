@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title data-en="{{GAME_TITLE_EN}}">{{GAME_TITLE}}</title>
+<script type="application/json" id="game-manifest">
+{
+  "id": "{{GAME_ID}}",
+  "title": "{{GAME_TITLE}}",
+  "description": "基于纯 DeviceAPI 自驱动的互动硬件页面玩法模板，支持传感器计数、奖励输出与结束安全停机。",
+  "howTo": "1. 连接并映射必需的传感器与输出设备，可选配惩罚设备与自动锁。\n2. 启动后按屏幕提示完成目标动作计数，达标即可触发奖励输出。\n3. 达到目标次数、倒计时归零或手动停止时，所有设备自动停止并解锁。",
+  "version": "{{VERSION}}",
+  "devices": [
+    {
+      "id": "sensor",
+      "label": "主传感器",
+      "capabilities": ["distance"],
+      "required": true
+    },
+    {
+      "id": "motor",
+      "label": "反馈强度设备",
+      "capabilities": ["strength"],
+      "required": false
+    },
+    {
+      "id": "punish",
+      "label": "惩罚电击设备",
+      "capabilities": ["shock"],
+      "required": false
+    },
+    {
+      "id": "lock",
+      "label": "自动锁",
+      "capabilities": ["lock"],
+      "required": false
+    }
+  ],
+  "params": [
+    {
+      "key": "durationSec",
+      "type": "number",
+      "default": 180,
+      "label": "游戏时长",
+      "unit": "秒",
+      "description": "单局最长运行时间，归零自动结束",
+      "group": "core",
+      "min": 30,
+      "max": 3600,
+      "step": 10
+    },
+    {
+      "key": "targetCount",
+      "type": "number",
+      "default": 20,
+      "label": "目标次数",
+      "unit": "次",
+      "description": "达到目标动作次数即通关结束",
+      "group": "core",
+      "min": 1,
+      "max": 500,
+      "step": 1
+    },
+    {
+      "key": "triggerThreshold",
+      "type": "number",
+      "default": 20,
+      "label": "触发距离阈值",
+      "unit": "cm",
+      "description": "读数低于该值后回到上方计 1 次有效动作",
+      "group": "difficulty",
+      "min": 5,
+      "max": 150,
+      "step": 1
+    },
+    {
+      "key": "rewardStrength",
+      "type": "number",
+      "default": 120,
+      "label": "奖励反馈强度",
+      "description": "完成动作时可选强度设备的脉冲强度（0-255）",
+      "group": "reward",
+      "min": 0,
+      "max": 255,
+      "step": 5,
+      "device": "motor",
+      "required": false
+    },
+    {
+      "key": "rewardDurationSec",
+      "type": "number",
+      "default": 2,
+      "label": "奖励持续时长",
+      "unit": "秒",
+      "description": "每次触发奖励反馈的持续时间",
+      "group": "reward",
+      "min": 1,
+      "max": 15,
+      "step": 1,
+      "device": "motor",
+      "required": false
+    }
+  ],
+  "permissions": [],
+  "i18n": {
+    "en": {
+      "title": "{{GAME_TITLE_EN}}",
+      "description": "Self-driven DeviceAPI page game template with sensor counting, optional reward pulse, and fail-safe shutdown.",
+      "devices": {
+        "sensor": "Primary sensor",
+        "motor": "Feedback strength device",
+        "punish": "Punishment shock device",
+        "lock": "Auto lock"
+      },
+      "params": {
+        "durationSec": "Session duration",
+        "targetCount": "Target count",
+        "triggerThreshold": "Trigger threshold",
+        "rewardStrength": "Reward strength",
+        "rewardDurationSec": "Reward duration"
+      }
+    }
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: rgba(148, 163, 184, 0.2);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(circle at top, #1e3a5f 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .shell {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .topbar h1 { margin: 0; font-size: 18px; }
+  .pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+  }
+  [data-state="RUNNING"] .pill { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+  [data-state="PAUSED"] .pill { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+  [data-state="ENDED"] .pill { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 580px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric-label { font-size: 12px; color: var(--muted); }
+  .metric-value { margin-top: 4px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .progress-track {
+    margin-top: 10px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.7);
+    overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0284c7, #34d399);
+    transition: width 0.2s ease;
+  }
+  .status-line { margin-top: 8px; font-size: 14px; color: #e2e8f0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.btn {
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.btn.primary { background: #0284c7; border-color: #38bdf8; }
+  button.btn.danger { background: rgba(185, 28, 28, 0.3); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  ul#logs {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: 150px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .log-item { padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12); color: #cbd5e1; }
+  .log-item.log-warn { color: #fde68a; }
+</style>
+</head>
+<body>
+<div class="shell" id="appRoot" data-state="INIT">
+  <div class="card">
+    <div class="topbar">
+      <h1 data-en="{{GAME_TITLE_EN}}">{{GAME_TITLE}}</h1>
+      <span class="pill" id="stateBadge">初始化中</span>
+    </div>
+    <div class="status-line" id="statusText">等待 DeviceAPI 就绪…</div>
+    <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+  </div>
+
+  <div class="metrics">
+    <div class="card">
+      <div class="metric-label" data-en="Completed">完成进度</div>
+      <div class="metric-value" id="countText">0 / 20</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Sensor">当前读数</div>
+      <div class="metric-value" id="sensorText">--</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Remaining">剩余时间</div>
+      <div class="metric-value" id="remainingClock">03:00</div>
+    </div>
+    <div class="card">
+      <div class="metric-label" data-en="Output">反馈状态</div>
+      <div class="metric-value" id="outputText">待机</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="actions">
+      <button class="btn primary" type="button" id="pauseBtn"><span id="pauseBtnLabel">暂停</span></button>
+      <button class="btn" type="button" id="unlockBtn" data-en="Unlock">手动开锁</button>
+      <button class="btn danger" type="button" id="stopBtn" data-en="Stop">结束游戏</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="metric-label" data-en="Event Log">事件日志</div>
+    <ul id="logs"></ul>
+  </div>
+</div>
+
+<script src="/bridge-api/device-api-bridge.js"></script>
+<script src="/bridge-api/game-i18n.js"></script>
+<script src="i18n.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

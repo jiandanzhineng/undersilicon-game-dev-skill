@@ -1,0 +1,5 @@
+[
+  {"label":"初始高位，不计数","event":{"type":"sensor","role":"sensor","name":"distance","value":400}},
+  {"label":"下降到 15 cm","event":{"type":"sensor","role":"sensor","name":"distance","value":150}},
+  {"label":"回到 35 cm，计数一次","event":{"type":"sensor","role":"sensor","name":"distance","value":350},"expect":"完成第 1 次有效动作 · 35 cm"}
+]

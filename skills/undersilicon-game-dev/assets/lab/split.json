@@ -1,0 +1,5 @@
+[
+  {"label":"低于阈值","event":{"type":"sensor","role":"sensor","name":"sphincterPressure","value":30},"expect":"游戏开始，触发阈值 60"},
+  {"label":"进入预警","event":{"type":"sensor","role":"sensor","name":"sphincterPressure","value":65},"expect":"进入预警"},
+  {"label":"容忍期内回落","event":{"type":"sensor","role":"sensor","name":"sphincterPressure","value":30},"expect":"读数恢复，解除预警"}
+]
